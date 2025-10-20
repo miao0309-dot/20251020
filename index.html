@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>精密機械老闆 PLC 決策挑戰</title>
+    <!-- 載入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 載入 jsPDF 函式庫 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <!-- 載入 html2canvas 函式庫，用於將 HTML 轉換為圖片，解決中文亂碼問題 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <!-- 設定字體為 Inter，並啟用圓角設計 -->
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f4f7f9;
+        }
+        /* 自定義按鈕樣式，讓它看起來像個遊戲按鈕 */
+        .answer-btn {
+            transition: all 0.2s ease-in-out;
+            box-shadow: 0 4px 0 0 #1e40af; /* 藍色深影 */
+        }
+        .answer-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 0 0 #1e40af;
+        }
+        .answer-btn:active {
+            transform: translateY(2px);
+            box-shadow: 0 2px 0 0 #1e40af;
+        }
+        .correct {
+            background-color: #10b981 !important; /* 綠色 */
+            box-shadow: 0 4px 0 0 #065f46 !important;
+        }
+        .incorrect {
+            background-color: #ef4444 !important; /* 紅色 */
+            box-shadow: 0 4px 0 0 #991b1b !important;
+        }
+        /* 用於 PDF 截圖時暫時隱藏按鈕 */
+        .hide-on-pdf {
+            display: none !important;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+
+    <div id="game-container" class="w-full max-w-2xl bg-white rounded-xl shadow-2xl p-6 md:p-10 border-t-8 border-indigo-600">
+        
+        <!-- 遊戲標題與進度 -->
+        <header class="mb-8 text-center">
+            <h1 class="text-3xl md:text-4xl font-extrabold text-indigo-700 mb-2">🏭 精密機械老闆挑戰 💰</h1>
+            <p class="text-gray-500 text-lg font-medium">產品生命週期 (PLC) 決策模擬</p>
+            
+            <div class="mt-4 flex justify-between items-center text-sm font-semibold text-gray-700">
+                <span id="score-display">分數：0</span>
+                <span id="progress-display">階段：-</span>
+            </div>
+            
+            <!-- 進度條 -->
+            <div class="w-full bg-gray-200 rounded-full h-2.5 mt-2">
+                <div id="progress-bar" class="bg-indigo-500 h-2.5 rounded-full transition-all duration-500" style="width: 0%"></div>
+            </div>
+        </header>
+
+        <!-- 主要內容區：問題/開始/結果 -->
+        <div id="content-area">
+            
+            <!-- 初始畫面 -->
+            <div id="start-screen" class="text-center p-8">
+                <!-- 新增的圖片 -->
+                <img 
+                    src="https://lh7-rt.googleusercontent.com/slidesz/AGV_vUdmtSZgpdPCuWfrZ63jqT35GPcv-ebeakkSnvAHPhcgQWYlOXalZCj1eEzRiLRSkA1-AamYrMvVWUlNGjXuQ5ra4q5EcTriYdIxO-BKiSmyc1jeDgmT16YrvqAlqxVKEA=s2048?key=z_nkZL878w-mukZ5GFW3jQ" 
+                    alt="智慧型五軸 CNC 機台的產品生命週期圖" 
+                    class="w-full max-w-xl mx-auto mb-6 rounded-lg shadow-xl border border-gray-200"
+                    onerror="this.onerror=null; this.src='https://placehold.co/600x300/e0e7ff/374151?text=無法載入PLC圖片';"
+                >
+                <p class="text-lg text-gray-600 mb-6">
+                    嘿，高一生！準備好成為「新創精機」的 Head Boss 了嗎？<br>
+                    你的任務是為這台超猛的「智慧型五軸 CNC 機台」做出最好的經營與地理決策！
+                </p>
+                <button id="start-button" onclick="startGame()" class="bg-indigo-600 text-white py-3 px-8 rounded-lg text-xl font-bold hover:bg-indigo-700 transition duration-150 answer-btn">
+                    GO! 開始當老闆 🚀
+                </button>
+            </div>
+
+            <!-- 問題區塊 (動態載入) -->
+            <div id="quiz-area" class="hidden">
+                <h2 id="stage-title" class="text-2xl font-bold mb-4 p-2 rounded-lg text-white text-center"></h2>
+                
+                <div id="scenario-description" class="text-base mb-6 p-4 bg-yellow-50 border-l-4 border-yellow-500 text-gray-700 rounded-md">
+                    <!-- 階段情境描述 -->
+                </div>
+
+                <p id="question-text" class="text-xl font-semibold text-gray-800 mb-6"></p>
+                
+                <div id="options-container" class="space-y-4">
+                    <!-- 選項按鈕會在這裡動態生成 -->
+                </div>
+                
+                <div id="feedback-message" class="mt-6 p-3 rounded-lg text-center font-bold hidden"></div>
+
+                <button id="next-button" onclick="nextQuestion()" class="w-full mt-8 bg-green-500 text-white py-3 rounded-lg text-lg font-bold hover:bg-green-600 transition duration-150 answer-btn hidden">
+                    下一題 ➡️
+                </button>
+            </div>
+
+            <!-- 結束畫面 -->
+            <div id="results-screen" class="hidden text-center p-8">
+                <h2 class="text-3xl font-bold text-green-600 mb-4">🏆 挑戰結束！你是個合格的老闆！</h2>
+                <p class="text-2xl text-gray-800 mb-6">最終分數：<span id="final-score" class="font-extrabold text-indigo-600"></span> / 80</p>
+                
+                <p class="text-lg text-gray-600 mb-8">恭喜你完成模擬！你的決策成功帶領公司走過產品生命週期！</p>
+                
+                <!-- 老闆的關鍵決策總結 (對應原學習單的應用思考題) -->
+                <div id="strategy-summary" class="text-left bg-gray-100 p-6 rounded-lg border border-gray-300">
+                    <h3 class="text-xl font-bold text-indigo-700 mb-3 border-b pb-2">老闆的關鍵戰略總結 (成熟期應對)</h3>
+                    <p class="font-semibold text-gray-800 mb-1">關鍵調整一：生產區位轉移/國際分工</p>
+                    <p class="text-sm text-gray-600 mb-3">理由：將標準化產能轉移到東南亞或東歐等成本優勢區，有效降低單位成本，維持價格競爭力。</p>
+                    
+                    <p class="font-semibold text-gray-800 mb-1">關鍵調整二：深化R&D/差異化</p>
+                    <p class="text-sm text-gray-600">理由：R&D 中心留在技術核心區，專注開發下一代產品（如 AI 機床），避免產品直接衰退。</p>
+                </div>
+
+                <!-- 下載 PDF 按鈕 (會暫時隱藏) -->
+                <button id="download-btn" onclick="downloadRecordAsPDF()" class="bg-red-600 text-white py-3 px-8 rounded-lg text-xl font-bold mt-4 hover:bg-red-700 transition duration-150 answer-btn">
+                    下載學習紀錄 (PDF) 📄
+                </button>
+
+                <button id="restart-btn" onclick="startGame()" class="bg-indigo-600 text-white py-3 px-8 rounded-lg text-xl font-bold mt-8 hover:bg-indigo-700 transition duration-150 answer-btn">
+                    再玩一次 🔄
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 產品生命週期 (PLC) 模擬數據
+        const quizData = [
+            {
+                stage: "導入期 (Introduction)",
+                color: "bg-red-500",
+                scenario: "你的「智慧型五軸 CNC 機台」剛開發完成，市場還不熟悉這項新技術。資金緊張，風險極高。",
+                questions: [
+                    {
+                        id: 1,
+                        text: "當產品處於導入期時，您的工廠最可能採取哪種**區位**策略？（哪個地方最重要？）",
+                        options: [
+                            "A. 勞力成本最低的內陸地區",
+                            "B. 靠近大學或高科技園區的都市核心區 (技術/資訊最重要)", // Correct
+                            "C. 擴大標準化生產的工業區",
+                            "D. 專注於海外市場的宣傳點"
+                        ],
+                        answer: "B",
+                        points: 10
+                    },
+                    {
+                        id: 2,
+                        text: "導入期最符合的特徵描述是？",
+                        options: [
+                            "A. 產品已標準化，競爭者眾多。",
+                            "B. 訂單穩定增加，轉為批量生產。",
+                            "C. 剛完成研發，少量客製化試產，單位成本極高。", // Correct
+                            "D. 市場上出現新技術的替代品。"
+                        ],
+                        answer: "C",
+                        points: 10
+                    }
+                ]
+            },
+            {
+                stage: "成長期 (Growth)",
+                color: "bg-yellow-500",
+                scenario: "機台口碑爆棚，市場開始認可！訂單快速增加，你必須考慮擴大規模來滿足需求。",
+                questions: [
+                    {
+                        id: 3,
+                        text: "成長期，工廠的生產要素和技術特性最可能是？",
+                        options: [
+                            "A. 勞力密集，僱用非熟練工人",
+                            "B. 技術密集，少量多樣生產，需不斷進行製程優化", // Correct
+                            "C. 資本密集，完全自動化，製程已穩定",
+                            "D. 資源密集，依賴特定原物料產地"
+                        ],
+                        answer: "B",
+                        points: 10
+                    },
+                    {
+                        id: 4,
+                        text: "為應對成長期的訂單，你的工廠需要進行什麼調整？",
+                        options: [
+                            "A. 固守客製化，拒絕批量生產",
+                            "B. 需擴建規模，將試產轉為批量生產", // Correct
+                            "C. 立即將產能全部轉移至海外低成本區",
+                            "D. 停止所有研發，專注銷售"
+                        ],
+                        answer: "B",
+                        points: 10
+                    }
+                ]
+            },
+            {
+                stage: "成熟期 (Maturity)",
+                color: "bg-green-500",
+                scenario: "你成功了！但市場飽和，德國、日本大廠也推出了類似的低價競爭產品。你該怎麼辦？",
+                questions: [
+                    {
+                        id: 5,
+                        text: "面對激烈競爭，維持獲利的關鍵地理/經營策略是？",
+                        options: [
+                            "A. 大幅提高產品價格，追求高額利潤",
+                            "B. 將大部分**標準化產能**轉移至具備成本優勢的國家", // Correct
+                            "C. 停止所有投資，等待市場回暖",
+                            "D. 重新回到導入期的少量客製化模式"
+                        ],
+                        answer: "B",
+                        points: 10
+                    },
+                    {
+                        id: 6,
+                        text: "成熟期最符合的特徵描述是？",
+                        options: [
+                            "A. 訂單開始萎縮，技術被淘汰。",
+                            "B. 產品設計已標準化，生產規模最大，且競爭者眾多。", // Correct
+                            "C. 產品還在實驗室階段。",
+                            "D. 剛開始賣，沒人知道這產品。"
+                        ],
+                        answer: "B",
+                        points: 10
+                    }
+                ]
+            },
+            {
+                stage: "衰退期 (Dcline)",
+                color: "bg-blue-500",
+                scenario: "AI 驅動的下一代機床問世，你的舊產品訂單驟減！舊技術面臨淘汰的危機。",
+                questions: [
+                    {
+                        id: 7,
+                        text: "當產品進入衰退期，老闆最理性的決策是？",
+                        options: [
+                            "A. 固守現有生產基地，等待市場復甦",
+                            "B. 將工廠閒置資產和技術進行**轉型或創新**（投入新一代R&D）", // Correct
+                            "C. 以極低價格大量傾銷舊產品",
+                            "D. 繼續維持原有的高額行銷費用"
+                        ],
+                        answer: "B",
+                        points: 10
+                    },
+                    {
+                        id: 8,
+                        text: "衰退期最符合的特徵描述是？",
+                        options: [
+                            "A. 產品賣得最好。",
+                            "B. 大家都在學你的技術。",
+                            "C. 市場上出現新技術的替代品，舊產品訂單開始萎縮。", // Correct
+                            "D. 剛開始進入國際市場。"
+                        ],
+                        answer: "C",
+                        points: 10
+                    }
+                ]
+            }
+        ];
+
+        let currentStageIndex = 0;
+        let currentQuestionIndex = 0;
+        let score = 0;
+
+        const startScreen = document.getElementById('start-screen');
+        const quizArea = document.getElementById('quiz-area');
+        const resultsScreen = document.getElementById('results-screen');
+        const stageTitle = document.getElementById('stage-title');
+        const scenarioDescription = document.getElementById('scenario-description');
+        const questionText = document.getElementById('question-text');
+        const optionsContainer = document.getElementById('options-container');
+        const feedbackMessage = document.getElementById('feedback-message');
+        const nextButton = document.getElementById('next-button');
+        const scoreDisplay = document.getElementById('score-display');
+        const progressDisplay = document.getElementById('progress-display');
+        const progressBar = document.getElementById('progress-bar');
+        const finalScore = document.getElementById('final-score');
+        const downloadBtn = document.getElementById('download-btn');
+        const restartBtn = document.getElementById('restart-btn');
+
+
+        // 初始化遊戲數據並開始
+        function startGame() {
+            currentStageIndex = 0;
+            currentQuestionIndex = 0;
+            score = 0;
+            
+            // UI 狀態切換
+            startScreen.classList.add('hidden');
+            resultsScreen.classList.add('hidden');
+            quizArea.classList.remove('hidden');
+
+            updateScoreDisplay();
+            loadQuestion();
+        }
+
+        // 載入當前階段/問題
+        function loadQuestion() {
+            const currentStage = quizData[currentStageIndex];
+            const question = currentStage.questions[currentQuestionIndex];
+            
+            // 更新進度條和標題
+            const totalQuestions = quizData.reduce((acc, stage) => acc + stage.questions.length, 0);
+            const currentQuestionNumber = quizData.slice(0, currentStageIndex).reduce((acc, stage) => acc + stage.questions.length, 0) + currentQuestionIndex + 1;
+            
+            stageTitle.textContent = currentStage.stage;
+            stageTitle.className = `text-2xl font-bold mb-4 p-2 rounded-lg text-white text-center ${currentStage.color}`; // 動態顏色
+            scenarioDescription.textContent = currentStage.scenario;
+            questionText.textContent = `Q${currentQuestionNumber}. ${question.text}`;
+            progressDisplay.textContent = `階段：${currentQuestionNumber} / ${totalQuestions}`;
+            progressBar.style.width = `${(currentQuestionNumber - 1) / totalQuestions * 100}%`;
+
+
+            optionsContainer.innerHTML = '';
+            nextButton.classList.add('hidden');
+            feedbackMessage.classList.add('hidden');
+            
+            // 隨機排列選項，增加遊戲性 (可選)
+            const options = question.options;
+            
+            options.forEach((option, index) => {
+                const button = document.createElement('button');
+                button.textContent = option;
+                button.className = 'answer-btn w-full text-left p-4 bg-indigo-500 text-white rounded-lg font-semibold hover:bg-indigo-600 transition duration-150';
+                button.onclick = () => checkAnswer(option.charAt(0), button);
+                button.setAttribute('data-answer', option.charAt(0));
+                optionsContainer.appendChild(button);
+            });
+        }
+
+        // 檢查答案
+        function checkAnswer(selectedOption, clickedButton) {
+            const question = quizData[currentStageIndex].questions[currentQuestionIndex];
+            const isCorrect = selectedOption === question.answer;
+
+            // 禁用所有按鈕
+            Array.from(optionsContainer.children).forEach(btn => btn.disabled = true);
+            
+            // 顯示反饋
+            feedbackMessage.classList.remove('hidden');
+
+            if (isCorrect) {
+                // 答對了！
+                score += question.points;
+                feedbackMessage.textContent = "✅ 太棒了！這是正確的地理與經營決策！(得分 +10)";
+                feedbackMessage.className = 'mt-6 p-3 rounded-lg text-center font-bold text-white correct';
+                clickedButton.classList.add('correct');
+            } else {
+                // 答錯了...
+                feedbackMessage.textContent = `❌ 糟糕，這不是最好的決策！正確答案是 ${question.answer}。`;
+                feedbackMessage.className = 'mt-6 p-3 rounded-lg text-center font-bold text-white incorrect';
+                clickedButton.classList.add('incorrect');
+                
+                // 標示正確答案
+                Array.from(optionsContainer.children).find(btn => btn.getAttribute('data-answer') === question.answer).classList.add('correct');
+            }
+
+            updateScoreDisplay();
+            nextButton.classList.remove('hidden');
+        }
+
+        // 進入下一題或下一階段
+        function nextQuestion() {
+            const currentStage = quizData[currentStageIndex];
+            
+            // 檢查是否還有下一題
+            if (currentQuestionIndex < currentStage.questions.length - 1) {
+                currentQuestionIndex++;
+            } 
+            // 檢查是否還有下一階段
+            else if (currentStageIndex < quizData.length - 1) {
+                currentStageIndex++;
+                currentQuestionIndex = 0; // 重設問題索引
+                // 最終進度條更新
+                const totalQuestions = quizData.reduce((acc, stage) => acc + stage.questions.length, 0);
+                progressBar.style.width = `${(currentStageIndex * currentStage.questions.length) / totalQuestions * 100}%`;
+            } 
+            // 遊戲結束
+            else {
+                showResults();
+                return;
+            }
+
+            loadQuestion();
+        }
+
+        // 顯示結果畫面
+        function showResults() {
+            quizArea.classList.add('hidden');
+            resultsScreen.classList.remove('hidden');
+            finalScore.textContent = score;
+
+            // 最終進度條滿格
+            progressBar.style.width = `100%`;
+        }
+
+        function updateScoreDisplay() {
+            scoreDisplay.textContent = `分數：${score}`;
+        }
+        
+        /**
+         * 產生學習紀錄的 PDF 檔案 (使用 html2canvas 轉換 HTML 區域為圖片，解決中文亂碼)
+         */
+        function downloadRecordAsPDF() {
+            // 獲取需要轉換為 PDF 的區域 (整個遊戲容器)
+            const input = document.getElementById('game-container');
+            
+            // 隱藏下載按鈕和重玩按鈕，避免它們出現在截圖中
+            downloadBtn.classList.add('hide-on-pdf');
+            restartBtn.classList.add('hide-on-pdf');
+            
+            // 顯示一個提示 (可選，避免用戶以為卡住了)
+            const tempDiv = document.createElement('div');
+            tempDiv.textContent = '正在生成 PDF，請稍候...';
+            tempDiv.id = 'pdf-loading-message';
+            tempDiv.className = 'text-center text-indigo-600 font-bold mt-4';
+            resultsScreen.appendChild(tempDiv);
+            
+            // 使用 html2canvas 擷取畫面
+            html2canvas(input, { 
+                scale: 2, // 提高解析度
+                useCORS: true 
+            }).then(canvas => {
+                const { jsPDF } = window.jspdf;
+                const imgData = canvas.toDataURL('image/png');
+                const pdf = new jsPDF('p', 'mm', 'a4');
+                const imgProps= pdf.getImageProperties(imgData);
+                const pdfWidth = pdf.internal.pageSize.getWidth();
+                // 計算圖片在 PDF 中的高度，保持比例
+                const pdfHeight = (imgProps.height * pdfWidth) / imgProps.width;
+
+                pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight);
+                
+                const date = new Date().toLocaleDateString('zh-TW').replace(/\//g, '-');
+                pdf.save(`精密機械PLC紀錄_${date}.pdf`);
+
+                // 恢復按鈕顯示並移除提示
+                downloadBtn.classList.remove('hide-on-pdf');
+                restartBtn.classList.remove('hide-on-pdf');
+                document.getElementById('pdf-loading-message').remove();
+            });
+        }
+
+
+        // 確保頁面載入後，顯示起始畫面
+        window.onload = () => {
+             // 確保進度條顯示起始狀態
+             progressBar.style.width = `0%`;
+        };
+
+    </script>
+</body>
+</html>
